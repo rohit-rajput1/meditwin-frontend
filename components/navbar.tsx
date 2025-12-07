@@ -168,10 +168,10 @@ export default function Navbar() {
             {user ? (
               <>
                 {/* Reports Button */}
-                <Link href="/reports">
+                <Link href="/report">
                   <Button 
                     variant="ghost" 
-                    className={`gap-2 ${pathname === '/reports' ? 'bg-blue-50 text-blue-600' : 'hover:bg-slate-100'}`}
+                    className={`gap-2 ${pathname === '/report' ? 'bg-blue-50 text-blue-600' : 'hover:bg-slate-100'}`}
                   >
                     <LayoutDashboard size={18} />
                     Reports
