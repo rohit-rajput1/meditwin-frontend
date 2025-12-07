@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import ChatMessage from "@/components/chat-message"
-import { Send, Plus, Search, MoreVertical, Trash2, Edit2, ArrowLeft, Loader2 } from "lucide-react"
+import { Send, Plus, Search, MoreVertical, Trash2, Edit2, ArrowLeft, Loader2, AlertCircle } from "lucide-react"
 
 interface Message {
   message_id: string
@@ -18,6 +18,7 @@ interface Message {
 interface Chat {
   chat_id: string
   chat_name: string
+  is_valid_chat: boolean
 }
 
 interface ChatInterfaceProps {
@@ -27,7 +28,6 @@ interface ChatInterfaceProps {
 
 export default function ChatInterface({ initialChatId, fileId }: ChatInterfaceProps) {
   const router = useRouter()
-  
   const [chats, setChats] = useState<Chat[]>([])
   const [currentChatId, setCurrentChatId] = useState<string | null>(initialChatId || null)
   const [messages, setMessages] = useState<Message[]>([])
@@ -38,10 +38,15 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
   const [editingChatId, setEditingChatId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
   const [activeMenu, setActiveMenu] = useState<string | null>(null)
-  
+  const [isValidChat, setIsValidChat] = useState<boolean>(true)
+  const [chatFileId, setChatFileId] = useState<string | null>(null)
+  const [isCreatingChat, setIsCreatingChat] = useState(false)
+
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const chatCreationRef = useRef<boolean>(false) // Track if chat creation is in progress
+  const hasCreatedInitialChat = useRef<boolean>(false) // Track if initial chat was created
 
   const currentChat = chats.find(chat => chat.chat_id === currentChatId)
 
@@ -59,9 +64,29 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
         setActiveMenu(null)
       }
     }
+
     document.addEventListener("mousedown", handleClickOutside)
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
+
+  // Create initial chat if coming from dashboard with fileId
+  useEffect(() => {
+    async function createInitialChat() {
+      // Only create chat if:
+      // 1. We have a fileId
+      // 2. We don't have a current chat
+      // 3. We haven't already created the initial chat
+      if (fileId && !currentChatId && !hasCreatedInitialChat.current) {
+        hasCreatedInitialChat.current = true
+        const newChatId = await createChatWithFile(fileId)
+        if (newChatId) {
+          console.log("Initial chat created:", newChatId)
+        }
+      }
+    }
+    createInitialChat()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileId]) // Only depend on fileId
 
   // Load recent chats
   useEffect(() => {
@@ -95,6 +120,8 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
     async function loadChatHistory() {
       if (!currentChatId) {
         setMessages([])
+        setIsValidChat(true)
+        setChatFileId(null)
         return
       }
 
@@ -109,6 +136,8 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
         if (response.ok) {
           const data = await response.json()
           setMessages(data.messages || [])
+          setIsValidChat(data.is_valid_chat ?? true)
+          setChatFileId(data.file_id || null)
         }
       } catch (error) {
         console.error("Failed to load chat history:", error)
@@ -120,52 +149,86 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
     loadChatHistory()
   }, [currentChatId])
 
+  const createChatWithFile = async (forFileId: string): Promise<string | null> => {
+    // Prevent duplicate chat creation
+    if (chatCreationRef.current) {
+      console.log("Chat creation already in progress, skipping...")
+      return null
+    }
+
+    chatCreationRef.current = true
+    setIsCreatingChat(true)
+
+    try {
+      console.log("Creating new chat for file_id:", forFileId)
+      const createResponse = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", file_id: forFileId }),
+      })
+
+      if (!createResponse.ok) {
+        const errorData = await createResponse.json()
+        throw new Error(errorData.error || "Failed to create chat")
+      }
+
+      const { chat_id } = await createResponse.json()
+      console.log("Chat created successfully:", chat_id)
+      setCurrentChatId(chat_id)
+      setIsValidChat(true)
+
+      // Reload chats list
+      const recentResponse = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "recent" }),
+      })
+
+      if (recentResponse.ok) {
+        const data = await recentResponse.json()
+        setChats(data.chats || [])
+      }
+
+      return chat_id
+    } catch (error) {
+      console.error("Failed to create chat:", error)
+      alert(error instanceof Error ? error.message : "Failed to create chat. Please try again.")
+      return null
+    } finally {
+      setIsCreatingChat(false)
+      chatCreationRef.current = false
+    }
+  }
+
   const handleSendMessage = async () => {
     if (!inputValue.trim()) return
+    if (isCreatingChat || chatCreationRef.current) return // Prevent sending while creating chat
 
-    // If no current chat, create one first
-    if (!currentChatId) {
-      if (!fileId) {
-        alert("Please select a file or create a new chat from the dashboard")
-        return
-      }
-
-      try {
-        const createResponse = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "create", file_id: fileId }),
-        })
-
-        if (!createResponse.ok) {
-          throw new Error("Failed to create chat")
-        }
-
-        const { chat_id } = await createResponse.json()
-        setCurrentChatId(chat_id)
-        
-        // Reload chats list
-        const recentResponse = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "recent" }),
-        })
-        
-        if (recentResponse.ok) {
-          const data = await recentResponse.json()
-          setChats(data.chats || [])
-        }
-
-        // Now send the message with the new chat_id
-        await sendMessage(chat_id)
-      } catch (error) {
-        console.error("Failed to create chat:", error)
-        alert("Failed to create chat. Please try again.")
-      }
+    // Check if chat is valid
+    if (currentChatId && !isValidChat) {
+      alert("This chat is no longer valid. The associated report has been deleted.")
       return
     }
 
-    await sendMessage(currentChatId)
+    // If no current chat and no fileId, show error
+    if (!currentChatId && !fileId) {
+      alert("Please select a file from the dashboard to start a chat")
+      return
+    }
+
+    // If no current chat but we have fileId, create one first
+    if (!currentChatId && fileId) {
+      const newChatId = await createChatWithFile(fileId)
+      if (!newChatId) return // Chat creation failed
+      // Now send the message with the new chat_id
+      await sendMessage(newChatId)
+      return
+    }
+
+    // At this point currentChatId must be a string
+    if (currentChatId) {
+      await sendMessage(currentChatId)
+    }
   }
 
   const sendMessage = async (chatId: string) => {
@@ -189,11 +252,17 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
       })
 
       if (!response.ok) {
-        throw new Error("Failed to send message")
+        const errorData = await response.json()
+        // Check if the error is due to invalid chat
+        if (errorData.error && errorData.error.includes("no longer valid")) {
+          setIsValidChat(false)
+          alert("This chat is no longer valid. The associated report has been deleted.")
+          return
+        }
+        throw new Error(errorData.error || "Failed to send message")
       }
 
       const data = await response.json()
-      
       // Add the new message to the list
       setMessages(prev => [...prev, {
         message_id: data.message_id || Date.now().toString(),
@@ -208,14 +277,14 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "recent" }),
       })
-      
+
       if (recentResponse.ok) {
         const recentData = await recentResponse.json()
         setChats(recentData.chats || [])
       }
     } catch (error) {
       console.error("Failed to send message:", error)
-      alert("Failed to send message. Please try again.")
+      alert(error instanceof Error ? error.message : "Failed to send message. Please try again.")
     } finally {
       setIsSendingMessage(false)
     }
@@ -239,37 +308,15 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
       alert("Please select a file from the dashboard to start a new chat")
       return
     }
-
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create", file_id: fileId }),
-      })
-
-      if (!response.ok) {
-        throw new Error("Failed to create chat")
-      }
-
-      const { chat_id } = await response.json()
-      setCurrentChatId(chat_id)
+    if (isCreatingChat || chatCreationRef.current) return // Prevent multiple clicks
+    
+    // Reset the initial chat creation flag when manually creating new chat
+    hasCreatedInitialChat.current = true
+    
+    const newChatId = await createChatWithFile(fileId)
+    if (newChatId) {
       setMessages([])
       setInputValue("")
-
-      // Reload chats list
-      const recentResponse = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "recent" }),
-      })
-      
-      if (recentResponse.ok) {
-        const data = await recentResponse.json()
-        setChats(data.chats || [])
-      }
-    } catch (error) {
-      console.error("Failed to create new chat:", error)
-      alert("Failed to create new chat. Please try again.")
     }
   }
 
@@ -286,12 +333,12 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
       }
 
       setChats(prev => prev.filter(chat => chat.chat_id !== chatId))
-      
+
       if (currentChatId === chatId) {
         const remainingChats = chats.filter(chat => chat.chat_id !== chatId)
         setCurrentChatId(remainingChats.length > 0 ? remainingChats[0].chat_id : null)
       }
-      
+
       setActiveMenu(null)
     } catch (error) {
       console.error("Failed to delete chat:", error)
@@ -366,12 +413,24 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
             <ArrowLeft size={16} />
             <span className="text-sm font-medium">Back</span>
           </Button>
-          
-          <Button onClick={createNewChat} size="sm" className="w-full gap-2 bg-indigo-600 hover:bg-indigo-700 text-white h-9">
-            <Plus size={16} />
-            <span className="text-sm">Create New Chat</span>
+          <Button 
+            onClick={createNewChat} 
+            size="sm" 
+            className="w-full gap-2 bg-indigo-600 hover:bg-indigo-700 text-white h-9"
+            disabled={isCreatingChat || chatCreationRef.current}
+          >
+            {isCreatingChat || chatCreationRef.current ? (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                <span className="text-sm">Creating...</span>
+              </>
+            ) : (
+              <>
+                <Plus size={16} />
+                <span className="text-sm">Create New Chat</span>
+              </>
+            )}
           </Button>
-
           <div className="mt-3 relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400" size={16} />
             <input
@@ -394,7 +453,7 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
                   currentChatId === chat.chat_id
                     ? "bg-indigo-50 border border-indigo-100"
                     : "hover:bg-slate-50 border border-transparent"
-                }`}
+                } ${!chat.is_valid_chat ? "opacity-60" : ""}`}
                 onClick={() => setCurrentChatId(chat.chat_id)}
               >
                 {editingChatId === chat.chat_id ? (
@@ -412,8 +471,10 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-slate-900 truncate">{chat.chat_name}</p>
+                        {!chat.is_valid_chat && (
+                          <p className="text-xs text-red-600 mt-1">Report deleted</p>
+                        )}
                       </div>
-                      
                       <div className="relative" ref={activeMenu === chat.chat_id ? menuRef : null}>
                         <button
                           onClick={(e) => {
@@ -424,7 +485,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
                         >
                           <MoreVertical size={14} className="text-slate-600" />
                         </button>
-                        
                         {activeMenu === chat.chat_id && (
                           <div className="absolute right-0 mt-1 w-36 bg-white border border-slate-200 rounded-lg shadow-lg z-10 overflow-hidden">
                             <button
@@ -502,26 +562,46 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
         </div>
 
         <div className="border-t border-slate-100 p-4 flex-shrink-0">
+          {/* Invalid Chat Warning */}
+          {currentChatId && !isValidChat && (
+            <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2">
+              <AlertCircle className="text-red-600 flex-shrink-0 mt-0.5" size={16} />
+              <div className="flex-1">
+                <p className="text-sm text-red-900 font-medium">Chat No Longer Available</p>
+                <p className="text-xs text-red-700 mt-1">
+                  The report associated with this chat has been deleted. You can view the chat history but cannot send new messages.
+                </p>
+              </div>
+            </div>
+          )}
           <div className="flex gap-3">
             <Textarea
               ref={textareaRef}
               value={inputValue}
               onChange={handleTextareaChange}
               onKeyDown={handleKeyDown}
-              placeholder="Ask me anything about your health..."
+              placeholder={
+                currentChatId && !isValidChat 
+                  ? "This chat is no longer active..." 
+                  : "Ask me anything about your health..."
+              }
               className="resize-none text-sm border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              disabled={isSendingMessage}
+              disabled={isSendingMessage || isCreatingChat || chatCreationRef.current || (currentChatId !== null && !isValidChat)}
               rows={1}
             />
             <Button
               onClick={handleSendMessage}
-              disabled={!inputValue.trim() || isSendingMessage}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white flex-shrink-0 h-auto px-4"
+              disabled={!inputValue.trim() || isSendingMessage || isCreatingChat || chatCreationRef.current || (currentChatId !== null && !isValidChat)}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white flex-shrink-0 h-auto px-4 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Send size={18} />
             </Button>
           </div>
-          <p className="text-xs text-slate-500 mt-2">Press Enter to send, Shift+Enter for new line</p>
+          <p className="text-xs text-slate-500 mt-2">
+            {currentChatId && !isValidChat 
+              ? "Cannot send messages - report deleted" 
+              : "Press Enter to send, Shift+Enter for new line"}
+          </p>
         </div>
       </div>
     </div>

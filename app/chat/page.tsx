@@ -1,5 +1,4 @@
 "use client"
-
 import { useEffect, useState } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import ChatInterface from "@/components/chat-interface"
@@ -11,10 +10,8 @@ export default function ChatPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const fileId = searchParams.get("file_id")
-  
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [chatId, setChatId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -22,10 +19,9 @@ export default function ChatPage() {
       try {
         setIsLoading(true)
         setError(null)
-
+        
         // Check if user is authenticated
         const authResponse = await fetch("/api/auth/me")
-        
         if (!authResponse.ok) {
           setIsAuthenticated(false)
           setIsLoading(false)
@@ -33,30 +29,8 @@ export default function ChatPage() {
         }
 
         setIsAuthenticated(true)
-
-        // If file_id is provided, create a new chat with that file
-        if (fileId) {
-          console.log("Creating chat with file_id:", fileId)
-          
-          const createResponse = await fetch("/api/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "create",
-              file_id: fileId,
-            }),
-          })
-
-          if (!createResponse.ok) {
-            const errorData = await createResponse.json()
-            throw new Error(errorData.error || "Failed to create chat")
-          }
-
-          const data = await createResponse.json()
-          setChatId(data.chat_id)
-          console.log("Chat created with ID:", data.chat_id)
-        }
-
+        // Don't create chat here - let ChatInterface handle it
+        // Just pass the fileId down as a prop
         setIsLoading(false)
       } catch (err) {
         console.error("Initialization error:", err)
@@ -147,7 +121,7 @@ export default function ChatPage() {
     <div className="h-[calc(100vh-64px)] bg-slate-50 overflow-hidden flex flex-col">
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-3 overflow-hidden">
         <div className="h-full">
-          <ChatInterface initialChatId={chatId} fileId={fileId} />
+          <ChatInterface initialChatId={null} fileId={fileId} />
         </div>
       </div>
     </div>

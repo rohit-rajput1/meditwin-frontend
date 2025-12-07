@@ -1,4 +1,5 @@
 import { MessageCircle, User } from "lucide-react"
+import ReactMarkdown from "react-markdown"
 
 interface ChatMessageProps {
   message: string
@@ -9,7 +10,7 @@ interface ChatMessageProps {
 
 export default function ChatMessage({ message, sender, timestamp, isLoading }: ChatMessageProps) {
   const isUser = sender === "user"
-
+  
   return (
     <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"} mb-4`}>
       {!isUser && (
@@ -33,7 +34,46 @@ export default function ChatMessage({ message, sender, timestamp, isLoading }: C
               <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: "0.2s" }}></div>
             </div>
           ) : (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap">{message}</p>
+            <div className={`text-sm leading-relaxed ${isUser ? "markdown-user" : "markdown-ai"}`}>
+              <ReactMarkdown
+                components={{
+                  p: ({ children }) => <p className="mb-3 last:mb-0 leading-relaxed">{children}</p>,
+                  strong: ({ children }) => <strong className={isUser ? "font-bold" : "font-bold text-slate-900"}>{children}</strong>,
+                  ul: ({ children }) => <ul className="space-y-3 my-2" style={{ listStyle: 'none', padding: 0 }}>{children}</ul>,
+                  ol: ({ children }) => <ol className="space-y-3 my-2" style={{ listStyle: 'none', padding: 0 }}>{children}</ol>,
+                  li: ({ children }) => (
+                    <li className="relative pl-5" style={{ display: 'block' }}>
+                      <span 
+                        className={`absolute left-0 top-0 ${isUser ? "text-indigo-200" : "text-slate-600"}`}
+                        style={{ lineHeight: 'inherit' }}
+                      >
+                        •
+                      </span>
+                      <div className="inline">{children}</div>
+                    </li>
+                  ),
+                  code: ({ children }) => (
+                    <code className={`px-1 py-0.5 rounded text-xs ${
+                      isUser ? "bg-indigo-700" : "bg-slate-200"
+                    }`}>
+                      {children}
+                    </code>
+                  ),
+                  a: ({ href, children }) => (
+                    <a 
+                      href={href} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className={`underline ${isUser ? "hover:text-indigo-200" : "hover:text-indigo-600"}`}
+                    >
+                      {children}
+                    </a>
+                  ),
+                }}
+              >
+                {message}
+              </ReactMarkdown>
+            </div>
           )}
         </div>
         <span className="text-xs text-slate-500 mt-1">
