@@ -1,5 +1,4 @@
 "use client"
-
 import type React from "react"
 import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
@@ -30,6 +29,7 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
   const router = useRouter()
   const [chats, setChats] = useState<Chat[]>([])
   const [currentChatId, setCurrentChatId] = useState<string | null>(initialChatId || null)
+  const [hasInitialized, setHasInitialized] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [inputValue, setInputValue] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -41,12 +41,12 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
   const [isValidChat, setIsValidChat] = useState<boolean>(true)
   const [chatFileId, setChatFileId] = useState<string | null>(null)
   const [isCreatingChat, setIsCreatingChat] = useState(false)
-
+  
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const chatCreationRef = useRef<boolean>(false) // Track if chat creation is in progress
-  const hasCreatedInitialChat = useRef<boolean>(false) // Track if initial chat was created
+  const chatCreationRef = useRef<boolean>(false)
+  const hasCreatedInitialChat = useRef<boolean>(false)
 
   const currentChat = chats.find(chat => chat.chat_id === currentChatId)
 
@@ -64,19 +64,28 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
         setActiveMenu(null)
       }
     }
-
     document.addEventListener("mousedown", handleClickOutside)
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  // Create initial chat if coming from dashboard with fileId
+  // Set initial chat ID from props on mount
+  useEffect(() => {
+    if (initialChatId && !hasCreatedInitialChat.current) {
+      hasCreatedInitialChat.current = true
+      setCurrentChatId(initialChatId)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Create initial chat only if coming from dashboard with fileId but NO chatId
   useEffect(() => {
     async function createInitialChat() {
-      // Only create chat if:
+      // Only create a new chat if:
       // 1. We have a fileId
-      // 2. We don't have a current chat
-      // 3. We haven't already created the initial chat
-      if (fileId && !currentChatId && !hasCreatedInitialChat.current) {
+      // 2. We DON'T have an initialChatId (meaning this is a fresh start from dashboard)
+      // 3. We haven't created a chat yet
+      // 4. We don't already have a current chat
+      if (fileId && !initialChatId && !currentChatId && !hasCreatedInitialChat.current) {
         hasCreatedInitialChat.current = true
         const newChatId = await createChatWithFile(fileId)
         if (newChatId) {
@@ -86,7 +95,7 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
     }
     createInitialChat()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fileId]) // Only depend on fileId
+  }, [fileId, initialChatId])
 
   // Load recent chats
   useEffect(() => {
@@ -100,7 +109,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
             search: searchQuery || undefined 
           }),
         })
-
         if (response.ok) {
           const data = await response.json()
           setChats(data.chats || [])
@@ -111,7 +119,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
         console.error("Failed to load recent chats:", error)
       }
     }
-
     loadRecentChats()
   }, [searchQuery])
 
@@ -145,7 +152,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
         setIsLoading(false)
       }
     }
-
     loadChatHistory()
   }, [currentChatId])
 
@@ -174,8 +180,12 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
 
       const { chat_id } = await createResponse.json()
       console.log("Chat created successfully:", chat_id)
+      
       setCurrentChatId(chat_id)
       setIsValidChat(true)
+
+      // Update URL with the new chat_id
+      router.push(`/chat?chat_id=${chat_id}&file_id=${forFileId}`)
 
       // Reload chats list
       const recentResponse = await fetch("/api/chat", {
@@ -202,7 +212,7 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
 
   const handleSendMessage = async () => {
     if (!inputValue.trim()) return
-    if (isCreatingChat || chatCreationRef.current) return // Prevent sending while creating chat
+    if (isCreatingChat || chatCreationRef.current) return
 
     // Check if chat is valid
     if (currentChatId && !isValidChat) {
@@ -219,8 +229,7 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
     // If no current chat but we have fileId, create one first
     if (!currentChatId && fileId) {
       const newChatId = await createChatWithFile(fileId)
-      if (!newChatId) return // Chat creation failed
-      // Now send the message with the new chat_id
+      if (!newChatId) return
       await sendMessage(newChatId)
       return
     }
@@ -253,7 +262,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
 
       if (!response.ok) {
         const errorData = await response.json()
-        // Check if the error is due to invalid chat
         if (errorData.error && errorData.error.includes("no longer valid")) {
           setIsValidChat(false)
           alert("This chat is no longer valid. The associated report has been deleted.")
@@ -263,7 +271,7 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
       }
 
       const data = await response.json()
-      // Add the new message to the list
+      
       setMessages(prev => [...prev, {
         message_id: data.message_id || Date.now().toString(),
         user_query: data.user_query,
@@ -308,7 +316,7 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
       alert("Please select a file from the dashboard to start a new chat")
       return
     }
-    if (isCreatingChat || chatCreationRef.current) return // Prevent multiple clicks
+    if (isCreatingChat || chatCreationRef.current) return
     
     // Reset the initial chat creation flag when manually creating new chat
     hasCreatedInitialChat.current = true
@@ -333,12 +341,12 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
       }
 
       setChats(prev => prev.filter(chat => chat.chat_id !== chatId))
-
+      
       if (currentChatId === chatId) {
         const remainingChats = chats.filter(chat => chat.chat_id !== chatId)
         setCurrentChatId(remainingChats.length > 0 ? remainingChats[0].chat_id : null)
       }
-
+      
       setActiveMenu(null)
     } catch (error) {
       console.error("Failed to delete chat:", error)
@@ -442,7 +450,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
             />
           </div>
         </div>
-
         <div className="flex-1 overflow-y-auto p-3 min-h-0">
           <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2 px-2">Recent Chats</h3>
           <div className="space-y-1">
@@ -529,7 +536,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
             <p className="text-xs text-slate-500 mt-0.5">AI-powered medical assistant</p>
           </div>
         </div>
-
         <div className="flex-1 overflow-y-auto p-6 space-y-4 min-h-0">
           {isLoading ? (
             <div className="flex items-center justify-center h-full">
@@ -560,7 +566,6 @@ export default function ChatInterface({ initialChatId, fileId }: ChatInterfacePr
           )}
           <div ref={messagesEndRef} />
         </div>
-
         <div className="border-t border-slate-100 p-4 flex-shrink-0">
           {/* Invalid Chat Warning */}
           {currentChatId && !isValidChat && (

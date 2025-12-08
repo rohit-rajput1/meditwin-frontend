@@ -10,6 +10,7 @@ export default function ChatPage() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const fileId = searchParams.get("file_id")
+  const chatId = searchParams.get("chat_id") // ADD THIS LINE - Get chat_id from URL
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -121,7 +122,8 @@ export default function ChatPage() {
     <div className="h-[calc(100vh-64px)] bg-slate-50 overflow-hidden flex flex-col">
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-3 overflow-hidden">
         <div className="h-full">
-          <ChatInterface initialChatId={null} fileId={fileId} />
+          {/* CHANGED THIS LINE - Pass chatId from URL instead of null */}
+          <ChatInterface initialChatId={chatId} fileId={fileId} />
         </div>
       </div>
     </div>
