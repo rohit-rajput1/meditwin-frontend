@@ -158,13 +158,6 @@ export default function ReportPage() {
   const filteredReports = useMemo(() => {
     let filtered = [...reports]
 
-    // Sort by name if needed (backend handles date sorting)
-    if (sortBy === "name-asc") {
-      filtered.sort((a, b) => (a.report_name || "").localeCompare(b.report_name || ""))
-    } else if (sortBy === "name-desc") {
-      filtered.sort((a, b) => (b.report_name || "").localeCompare(a.report_name || ""))
-    }
-
     return filtered
   }, [reports, sortBy])
 
@@ -404,8 +397,6 @@ export default function ReportPage() {
               <SelectContent>
                 <SelectItem value="date-desc">Date (Newest First)</SelectItem>
                 <SelectItem value="date-asc">Date (Oldest First)</SelectItem>
-                <SelectItem value="name-asc">Name (A to Z)</SelectItem>
-                <SelectItem value="name-desc">Name (Z to A)</SelectItem>
               </SelectContent>
             </Select>
           </div>
