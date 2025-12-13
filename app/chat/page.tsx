@@ -1,16 +1,18 @@
 "use client"
-import { useEffect, useState } from "react"
+
+import { useEffect, useState, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import ChatInterface from "@/components/chat-interface"
 import { Loader2, AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
-export default function ChatPage() {
+function ChatContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const fileId = searchParams.get("file_id")
-  const chatId = searchParams.get("chat_id") // ADD THIS LINE - Get chat_id from URL
+  const chatId = searchParams.get("chat_id")
+  
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -28,10 +30,8 @@ export default function ChatPage() {
           setIsLoading(false)
           return
         }
-
+        
         setIsAuthenticated(true)
-        // Don't create chat here - let ChatInterface handle it
-        // Just pass the fileId down as a prop
         setIsLoading(false)
       } catch (err) {
         console.error("Initialization error:", err)
@@ -122,10 +122,24 @@ export default function ChatPage() {
     <div className="h-[calc(100vh-64px)] bg-slate-50 overflow-hidden flex flex-col">
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-3 overflow-hidden">
         <div className="h-full">
-          {/* CHANGED THIS LINE - Pass chatId from URL instead of null */}
           <ChatInterface initialChatId={chatId} fileId={fileId} />
         </div>
       </div>
     </div>
+  )
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-[calc(100vh-64px)] bg-slate-50 flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="w-12 h-12 animate-spin text-blue-500 mx-auto mb-4" />
+          <p className="text-slate-600">Loading chat...</p>
+        </div>
+      </div>
+    }>
+      <ChatContent />
+    </Suspense>
   )
 }

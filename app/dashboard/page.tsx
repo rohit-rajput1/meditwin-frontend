@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+export const dynamic = "force-dynamic";
+
+import { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -57,7 +59,7 @@ function DashboardBadge({ dashboardType }: { dashboardType: string }) {
   )
 }
 
-export default function DashboardPage() {
+function DashboardContent() {
   const searchParams = useSearchParams()
   const fileId = searchParams.get("file_id")
   const createNew = searchParams.get("createNew") === "true"
@@ -242,7 +244,7 @@ export default function DashboardPage() {
                 </CardContent>
               </Card>
             )}
-
+            
             {dashboardData.middleSection?.cholesterolBreakdownChart && 
              !dashboardData.middleSection.cholesterolBreakdownChart.note && (
               <Card className="border-slate-200">
@@ -456,5 +458,20 @@ export default function DashboardPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="w-12 h-12 animate-spin text-blue-500 mx-auto mb-4" />
+          <p className="text-slate-600">Loading your dashboard...</p>
+        </div>
+      </div>
+    }>
+      <DashboardContent />
+    </Suspense>
   )
 }
