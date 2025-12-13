@@ -65,11 +65,11 @@ export default function Home() {
               </Link>
             </div>
 
-            {/* How It Works Section - Integrated */}
-            <div className="pt-8">
-              <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-6">How MediTwin Works</h2>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-6xl mx-auto">
+            {/* How It Works Section - Integrated */}
+            <div className="pt-12">
+              <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-8">How MediTwin Works</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
                 {steps.map((step, index) => {
                   const Icon = step.icon
                   return (
@@ -77,16 +77,19 @@ export default function Home() {
                       key={index}
                       className="relative group"
                     >
-                      <div className="bg-white rounded-xl p-5 border border-slate-200 h-full flex flex-col hover:shadow-lg transition-shadow">
-                        <div className="w-12 h-12 bg-gradient-to-br from-blue-100 to-blue-50 rounded-lg flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-                          <Icon className="text-blue-500" size={24} />
+                      <div className="bg-white rounded-xl p-6 border border-slate-200 h-full flex flex-col hover:shadow-lg transition-all hover:border-blue-300">
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="w-12 h-12 bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
+                            <Icon className="text-blue-600" size={24} />
+                          </div>
+                          <div className="absolute left-1/2 -translate-x-1/2 text-m font-semibold text-blue-600">Step {index + 1}</div>
+                          <div className="w-12"></div>
                         </div>
-                        <div className="text-xs font-semibold text-blue-600 mb-1">Step {index + 1}</div>
-                        <h3 className="text-base font-semibold text-slate-900 mb-2">{step.title}</h3>
-                        <p className="text-xs text-slate-600 leading-relaxed">{step.description}</p>
+                        <h3 className="text-base font-bold text-slate-900 mb-2 text-center">{step.title}</h3>
+                        <p className="text-sm text-slate-600 leading-relaxed text-center">{step.description}</p>
                       </div>
                       {index < steps.length - 1 && (
-                        <div className="hidden lg:block absolute top-1/2 -right-2 w-4 h-0.5 bg-gradient-to-r from-blue-300 to-transparent" />
+                        <div className="hidden lg:block absolute top-10 -right-3 w-6 h-0.5 bg-gradient-to-r from-blue-400 to-blue-200 z-10" />
                       )}
                     </div>
                   )
